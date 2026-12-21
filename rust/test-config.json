@@ -1,0 +1,20 @@
+{
+  "upstreams": [
+    {
+      "name": "qwen4",
+      "base_url": "http://127.0.0.1:8020/v1",
+      "timeout_seconds": 600.0
+    }
+  ],
+  "metrics": {
+    "enabled": true,
+    "retention_seconds": 900,
+    "max_records": 2000
+  },
+  "request_review": {
+    "enabled": false,
+    "retention_seconds": 3600,
+    "max_pinned": 500,
+    "db_path": "request_review.db"
+  }
+}
