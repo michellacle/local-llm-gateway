@@ -1,5 +1,6 @@
 mod config;
 mod metrics;
+mod streaming;
 mod request_store;
 mod router;
 mod server;

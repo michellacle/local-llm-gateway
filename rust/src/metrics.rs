@@ -37,6 +37,7 @@ pub struct MetricsAggregate {
 }
 
 /// In-memory metrics store with retention
+#[derive(Clone)]
 pub struct MetricsStore {
     metrics: Arc<RwLock<VecDeque<RequestMetric>>>,
     retention_seconds: f64,

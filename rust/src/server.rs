@@ -2,6 +2,7 @@ use crate::config::AppConfig;
 use crate::metrics::{MetricsStore, RequestMetric};
 use crate::request_store::RequestStore;
 use crate::router::UpstreamRegistry;
+use crate::streaming::stream_response;
 use anyhow::Result;
 use axum::{
     extract::State,
@@ -216,6 +217,22 @@ async fn proxy_openai_request(
         if let Ok(value) = HeaderValue::from_str(&format!("Bearer {}", key)) {
             req_headers.insert("authorization", value);
         }
+    }
+
+    // Handle streaming requests
+    if is_stream {
+        return stream_response(
+            &state.http_client,
+            url,
+            req_headers,
+            payload,
+            upstream.timeout_seconds,
+            model.clone(),
+            backend_model.clone(),
+            upstream.name.clone(),
+            state.metrics_store.as_ref(),
+        )
+        .await;
     }
 
     let request_start = std::time::Instant::now();
