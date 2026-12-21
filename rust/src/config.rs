@@ -23,10 +23,88 @@ pub struct Upstream {
     pub api_key: Option<String>,
     #[serde(default = "default_timeout")]
     pub timeout_seconds: f64,
+    /// Plain-text description of this upstream's strengths, presented to the
+    /// decision model (Jev) as routing criteria. Optional; falls back to a
+    /// generic description when absent.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub routing_description: Option<String>,
+    /// Backend model requested when this upstream is chosen by semantic routing.
+    /// Required for routable upstreams; ignored for explicit `<upstream>-<model>` requests.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub default_model: Option<String>,
 }
 
 fn default_timeout() -> f64 {
     600.0
+}
+
+/// Semantic routing configuration (TypeSafe Jev decision model)
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RoutingConfig {
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+    #[serde(default = "default_jev_api_url")]
+   pub api_url: String,
+    #[serde(default = "default_jev_model")]
+    pub model: String,
+    /// Latency budget for the decision call, in milliseconds.
+    #[serde(default = "default_routing_timeout")]
+    pub timeout_ms: u64,
+    /// Decisions with confidence below this fall back to `fallback_upstream`.
+    #[serde(default = "default_min_confidence")]
+    pub min_confidence: f64,
+    #[serde(default = "default_fallback_upstream")]
+    pub fallback_upstream: String,
+    #[serde(default = "default_routing_instructions")]
+    pub instructions: String,
+    #[serde(default = "default_true")]
+    pub log_decisions: bool,
+    #[serde(default = "default_routing_log_path")]
+    pub log_path: String,
+    /// Log the full request text (not just a preview) for data mining.
+    /// Default true per user requirement: "log all the data".
+    #[serde(default = "default_true")]
+    pub log_full_state: bool,
+}
+
+fn default_jev_api_url() -> String {
+    "https://api.typesafe.ai/v1/systemone".to_string()
+}
+fn default_jev_model() -> String {
+    "jev-latest".to_string()
+}
+fn default_routing_timeout() -> u64 {
+    100
+}
+fn default_min_confidence() -> f64 {
+    0.5
+}
+fn default_fallback_upstream() -> String {
+    "default".to_string()
+}
+fn default_routing_instructions() -> String {
+    "Which upstream should handle this request? Choose based on the request content and each option's description."
+        .to_string()
+}
+fn default_routing_log_path() -> String {
+    "logs/routing-decisions.jsonl".to_string()
+}
+
+impl Default for RoutingConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            api_url: default_jev_api_url(),
+            model: default_jev_model(),
+            timeout_ms: default_routing_timeout(),
+            min_confidence: default_min_confidence(),
+            fallback_upstream: default_fallback_upstream(),
+            instructions: default_routing_instructions(),
+            log_decisions: true,
+            log_path: default_routing_log_path(),
+            log_full_state: true,
+        }
+    }
 }
 
 impl Upstream {
@@ -108,6 +186,8 @@ pub struct AppConfig {
     pub metrics: MetricsConfig,
     #[serde(default)]
     pub request_review: RequestReviewConfig,
+    #[serde(default)]
+    pub routing: RoutingConfig,
 }
 
 impl AppConfig {

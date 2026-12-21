@@ -21,7 +21,7 @@ pub async fn stream_response(
     model: String,
     backend_model: String,
     backend_name: String,
-    metrics_store: Option<Arc<MetricsStore>>,
+    metrics_store: Option<MetricsStore>,
 ) -> Response {
     let request_start = Instant::now();
     let mut first_token_time: Option<f64> = None;

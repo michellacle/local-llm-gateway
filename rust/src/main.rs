@@ -3,12 +3,14 @@ mod metrics;
 mod streaming;
 mod request_store;
 mod router;
+mod routing;
 mod server;
 
 use crate::config::AppConfig;
 use crate::metrics::MetricsStore;
 use crate::request_store::RequestStore;
 use crate::router::UpstreamRegistry;
+use crate::routing::JevRouter;
 use crate::server::create_router;
 use anyhow::Result;
 use std::sync::Arc;
@@ -55,6 +57,23 @@ async fn main() -> Result<()> {
     let http_client = reqwest::Client::builder()
         .build()?;
 
+    // Create Jev router if routing is enabled
+    let jev_router = if config.routing.enabled {
+        match JevRouter::new(config.routing.clone()) {
+            Ok(router) => {
+                tracing::info!("Jev routing enabled");
+                Some(Arc::new(router))
+            }
+            Err(e) => {
+                tracing::warn!("Failed to initialize Jev router: {}", e);
+                None
+            }
+        }
+    } else {
+        tracing::info!("Jev routing disabled");
+        None
+    };
+
     // Create app state
     let state = Arc::new(server::AppState {
         config,
@@ -62,6 +81,7 @@ async fn main() -> Result<()> {
         metrics_store,
         request_store,
         http_client,
+        jev_router,
     });
 
     // Create router

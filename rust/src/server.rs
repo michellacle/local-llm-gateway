@@ -2,6 +2,7 @@ use crate::config::AppConfig;
 use crate::metrics::{MetricsStore, RequestMetric};
 use crate::request_store::RequestStore;
 use crate::router::UpstreamRegistry;
+use crate::routing::JevRouter;
 use crate::streaming::stream_response;
 use anyhow::Result;
 use axum::{
@@ -17,6 +18,48 @@ use serde_json::{json, Value};
 use std::sync::Arc;
 use tokio::sync::RwLock;
 
+/// Extract a text representation of the request for the decision model.
+/// Handles chat/completions (messages), completions (prompt), and embeddings (input).
+fn extract_request_text(payload: &Value) -> String {
+    // chat/completions: concatenate message contents
+    if let Some(messages) = payload.get("messages").and_then(|v| v.as_array()) {
+        let mut parts = Vec::new();
+        for msg in messages {
+            if let Some(content) = msg.get("content").and_then(|v| v.as_str()) {
+                parts.push(content.to_string());
+            }
+        }
+        if !parts.is_empty() {
+            return parts.join("\n");
+        }
+    }
+    // completions: prompt (string or array)
+    if let Some(prompt) = payload.get("prompt") {
+        if let Some(s) = prompt.as_str() {
+            return s.to_string();
+        }
+        if let Some(arr) = prompt.as_array() {
+            let parts: Vec<String> = arr.iter().filter_map(|v| v.as_str()).map(|s| s.to_string()).collect();
+            if !parts.is_empty() {
+                return parts.join("\n");
+            }
+        }
+    }
+    // embeddings: input (string or array)
+    if let Some(input) = payload.get("input") {
+        if let Some(s) = input.as_str() {
+            return s.to_string();
+        }
+        if let Some(arr) = input.as_array() {
+            let parts: Vec<String> = arr.iter().filter_map(|v| v.as_str()).map(|s| s.to_string()).collect();
+            if !parts.is_empty() {
+                return parts.join("\n");
+            }
+        }
+    }
+    String::new()
+}
+
 /// Shared application state
 pub struct AppState {
     pub config: AppConfig,
@@ -24,6 +67,7 @@ pub struct AppState {
     pub metrics_store: Option<MetricsStore>,
     pub request_store: Option<RequestStore>,
     pub http_client: Client,
+    pub jev_router: Option<Arc<JevRouter>>,
 }
 
 /// Create the Axum router
@@ -158,35 +202,84 @@ async fn proxy_openai_request(
 
     let is_stream = payload.get("stream").and_then(|v| v.as_bool()).unwrap_or(false);
 
-    // Resolve upstream
+    // Resolve upstream: explicit `<upstream>-<model>` prefix first, then Jev semantic routing.
     let (upstream, backend_model) = {
         let registry = state.registry.read().await;
-        let result = match registry.get_upstream(&model) {
-            Ok(result) => result,
-            Err(e) => {
-                return (
-                    StatusCode::NOT_FOUND,
-                    Json(json!({
-                        "error": {
-                            "message": e.to_string(),
-                            "expected_format": "<upstream>-<model>",
-                            "available_upstreams": e.available_upstreams
+        match registry.get_upstream(&model) {
+            Ok(result) => (
+                crate::config::Upstream {
+                    name: result.0.name.clone(),
+                    base_url: result.0.base_url.clone(),
+                    api_key: result.0.api_key.clone(),
+                    timeout_seconds: result.0.timeout_seconds,
+                    routing_description: result.0.routing_description.clone(),
+                    default_model: result.0.default_model.clone(),
+                },
+                result.1.clone(),
+            ),
+            Err(_) => {
+                // No explicit prefix match. Try Jev semantic routing if available.
+                let request_text = extract_request_text(&payload);
+                let routing_available = state.jev_router.is_some() && !request_text.trim().is_empty();
+                if routing_available {
+                    let router = state.jev_router.as_ref().unwrap();
+                    let request_id = uuid::Uuid::new_v4().to_string();
+                    let decision = router.route(&request_text, registry.upstreams()).await;
+
+                    // Log the decision for audit/mining (fire-and-forget)
+                    if let Err(e) = router.log_decision(&decision, &request_text, &request_id).await {
+                        tracing::warn!("Failed to log routing decision: {}", e);
+                    }
+
+                    // Find the chosen upstream and use its default_model
+                    match registry.upstreams().iter().find(|u| u.name == decision.upstream) {
+                        Some(u) => {
+                            let bm = u.default_model.clone().unwrap_or_else(|| model.clone());
+                            tracing::info!(
+                                "Jev routed '{}' -> upstream '{}' (confidence {:.2}, source {:?}, {:.0}ms)",
+                                model, decision.upstream, decision.confidence, decision.source, decision.latency_ms
+                            );
+                            (
+                                crate::config::Upstream {
+                                    name: u.name.clone(),
+                                    base_url: u.base_url.clone(),
+                                    api_key: u.api_key.clone(),
+                                    timeout_seconds: u.timeout_seconds,
+                                    routing_description: u.routing_description.clone(),
+                                    default_model: u.default_model.clone(),
+                                },
+                                bm,
+                            )
                         }
-                    })),
-                )
-                    .into_response();
+                        None => {
+                            return (
+                                StatusCode::NOT_FOUND,
+                                Json(json!({
+                                    "error": {
+                                        "message": format!("Jev chose upstream '{}' which is not configured", decision.upstream),
+                                        "available_upstreams": registry.list_upstreams()
+                                    }
+                                })),
+                            )
+                                .into_response();
+                        }
+                    }
+                } else {
+                    // No routing available: return the original not-found error
+                    return (
+                        StatusCode::NOT_FOUND,
+                        Json(json!({
+                            "error": {
+                                "message": format!("Model '{}' not found. Use '<upstream>-<model>' format or enable Jev routing.", model),
+                                "expected_format": "<upstream>-<model>",
+                                "available_upstreams": registry.list_upstreams()
+                            }
+                        })),
+                    )
+                        .into_response();
+                }
             }
-        };
-        // Clone to avoid lifetime issues
-        (
-            crate::config::Upstream {
-                name: result.0.name.clone(),
-                base_url: result.0.base_url.clone(),
-                api_key: result.0.api_key.clone(),
-                timeout_seconds: result.0.timeout_seconds,
-            },
-            result.1.clone(),
-        )
+        }
     };
 
     // Rewrite model name
@@ -230,7 +323,7 @@ async fn proxy_openai_request(
             model.clone(),
             backend_model.clone(),
             upstream.name.clone(),
-            state.metrics_store.as_ref(),
+            state.metrics_store.clone(),
         )
         .await;
     }
@@ -401,6 +494,14 @@ async fn admin_add_upstream(
         base_url,
         api_key,
         timeout_seconds,
+        routing_description: payload
+            .get("routing_description")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string()),
+        default_model: payload
+            .get("default_model")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string()),
     };
 
     let mut registry = state.registry.write().await;

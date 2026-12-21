@@ -3,7 +3,9 @@
     {
       "name": "qwen4",
       "base_url": "http://127.0.0.1:8020/v1",
-      "timeout_seconds": 600.0
+      "timeout_seconds": 600.0,
+      "routing_description": "Fast general-purpose chat model. Best for conversation, creative writing, simple factual questions, and everyday tasks. 35B parameters, 262K context window.",
+      "default_model": "qwen4-35b-a3b-w4a16"
     }
   ],
   "metrics": {
@@ -16,5 +18,8 @@
     "retention_seconds": 3600,
     "max_pinned": 500,
     "db_path": "request_review.db"
+  },
+  "routing": {
+    "enabled": false
   }
 }
