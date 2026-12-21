@@ -1,1 +1,3 @@
-/targetlogs/
+/target
+logs/
+*.db
