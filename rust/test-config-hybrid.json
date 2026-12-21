@@ -1,0 +1,38 @@
+{
+  "upstreams": [
+    {
+      "name": "qwen4",
+      "base_url": "http://127.0.0.1:9098/upstream-qwen4/v1",
+      "timeout_seconds": 60.0,
+      "routing_description": "Fast general-purpose chat model. Best for conversation, creative writing, simple factual questions, and everyday tasks.",
+      "default_model": "qwen4-35b-a3b-w4a16"
+    },
+    {
+      "name": "coder",
+      "base_url": "http://127.0.0.1:9098/upstream-coder/v1",
+      "timeout_seconds": 60.0,
+      "routing_description": "Specialized for code generation, debugging, and technical questions. Excellent at Python, JavaScript, Rust, APIs, and parsing data formats like JSON.",
+      "default_model": "qwen4-35b-a3b-w4a16"
+    }
+  ],
+  "metrics": {
+    "enabled": true,
+    "retention_seconds": 900,
+    "max_records": 2000
+  },
+  "request_review": {
+    "enabled": false
+  },
+  "routing": {
+    "enabled": true,
+    "api_url": "https://api.typesafe.ai/v1/systemone",
+    "model": "jev-latest",
+    "timeout_ms": 250,
+    "min_confidence": 0.5,
+    "fallback_upstream": "qwen4",
+    "instructions": "Which upstream should handle this request? Choose based on the request content and each option's description.",
+    "log_decisions": true,
+    "log_path": "logs/routing-hybrid.jsonl",
+    "log_full_state": true
+  }
+}

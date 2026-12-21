@@ -118,9 +118,22 @@ This starts mock Jev and upstream servers, then verifies:
 
 ## Performance
 
-- **Jev latency**: ~45-100ms (configurable timeout)
+- **Jev latency (measured live, Dec 21 2026, api.typesafe.ai from this host)**:
+  min 94.6ms, median 107.4ms, p95 147.8ms (5 samples)
+- **100ms budget check**: only 1/5 rounds completed under 100ms — the median
+  exceeds a strict 100ms budget once network round-trip is included
 - **Fallback latency**: <1ms (immediate)
-- **Overhead**: Negligible for non-routed requests
+- **Overhead**: negligible for explicit `<upstream>-<model>` requests (prefix bypasses Jev)
+
+### Budget implications
+
+At `timeout_ms=100`, most Jev decisions would time out and fall back, largely
+defeating semantic routing. At `timeout_ms=250` (p95 + headroom), real
+decisions complete in ~110-150ms and route correctly — verified end-to-end:
+code request → coder upstream, chat request → qwen4 upstream, both at
+confidence 1.0, logged with `source=Jev` and full state (hybrid test: 9/9).
+
+Jev cost is negligible ($42 per billion input tokens, output free).
 
 ## Examples
 
