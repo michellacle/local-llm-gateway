@@ -32,7 +32,7 @@ The Rust Local LLM Gateway supports **semantic routing** using TypeSafe AI's Jev
     "enabled": true,
     "api_url": "https://api.typesafe.ai/v1/systemone",
     "model": "jev-latest",
-    "timeout_ms": 100,
+    "timeout_ms": 250,
     "min_confidence": 0.5,
     "fallback_upstream": "qwen4",
     "instructions": "Which upstream should handle this request? Choose based on the request content and each option's description.",
@@ -53,7 +53,7 @@ The Rust Local LLM Gateway supports **semantic routing** using TypeSafe AI's Jev
 - `enabled`: Enable/disable semantic routing (default: `false`)
 - `api_url`: Jev API endpoint (default: `https://api.typesafe.ai/v1/systemone`)
 - `model`: Jev model name (default: `jev-latest`)
-- `timeout_ms`: Latency budget for decision call (default: `100`)
+- `timeout_ms`: Latency budget for decision call (default: `250`, decided 2026-12-21 after live measurement)
 - `min_confidence`: Minimum confidence threshold (default: `0.5`)
 - `fallback_upstream`: Upstream to use on timeout/error/low confidence
 - `instructions`: Question asked to Jev (default: "Which upstream should handle this request?...")
@@ -132,6 +132,9 @@ defeating semantic routing. At `timeout_ms=250` (p95 + headroom), real
 decisions complete in ~110-150ms and route correctly — verified end-to-end:
 code request → coder upstream, chat request → qwen4 upstream, both at
 confidence 1.0, logged with `source=Jev` and full state (hybrid test: 9/9).
+
+**Decision (2026-12-21): `timeout_ms=250`** — now the code default in
+`config.rs`. Explicit-prefix requests are unaffected by the routing budget.
 
 Jev cost is negligible ($42 per billion input tokens, output free).
 

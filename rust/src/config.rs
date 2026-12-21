@@ -74,7 +74,10 @@ fn default_jev_model() -> String {
     "jev-latest".to_string()
 }
 fn default_routing_timeout() -> u64 {
-    100
+    // Decided 2026-12-21: measured live Jev latency median 107ms / p95 148ms
+    // (incl. network); 250ms covers p95 with headroom. A 100ms budget timed
+    // out ~80% of decisions, disabling semantic routing.
+    250
 }
 fn default_min_confidence() -> f64 {
     0.5
