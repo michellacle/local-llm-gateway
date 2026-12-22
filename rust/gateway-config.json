@@ -1,0 +1,31 @@
+{
+  "upstreams": [
+    {
+      "name": "gpus",
+      "base_url": "http://127.0.0.1:8020/v1",
+      "timeout_seconds": 600.0,
+      "routing_description": "Qwen4-35B-A3B (W4A16) served on this host's GPUs (tensor-parallel 2, 262K context). General-purpose chat and reasoning model: conversation, coding help, tool use, analysis, and everyday tasks. The default choice for most requests.",
+      "default_model": "qwen4-35b-a3b-w4a16"
+    }
+  ],
+  "metrics": {
+    "enabled": true,
+    "retention_seconds": 86400,
+    "max_records": 10000
+  },
+  "request_review": {
+    "enabled": false
+  },
+  "routing": {
+    "enabled": true,
+    "api_url": "https://api.typesafe.ai/v1/systemone",
+    "model": "jev-latest",
+    "timeout_ms": 250,
+    "min_confidence": 0.5,
+    "fallback_upstream": "gpus",
+    "instructions": "Which upstream should handle this request? Choose based on the request content and each option's description.",
+    "log_decisions": true,
+    "log_path": "logs/routing-decisions.jsonl",
+    "log_full_state": true
+  }
+}
